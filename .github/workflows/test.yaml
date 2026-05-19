@@ -1,0 +1,64 @@
+name: TSC
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  quality-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pylint ruff black bandit pytype pytube
+
+      - name: Run Pylint
+        id: pylint
+        continue-on-error: true
+        run: pylint Youtube_video_download/main.py || echo "pylint_exit=$?" >> $GITHUB_OUTPUT
+
+      - name: Run Ruff
+        id: ruff
+        continue-on-error: true
+        run: ruff check Youtube_video_download/main.py || echo "ruff_exit=$?" >> $GITHUB_OUTPUT
+
+      - name: Run Black (check formatting)
+        id: black
+        continue-on-error: true
+        run: black --check Youtube_video_download/main.py || echo "black_exit=$?" >> $GITHUB_OUTPUT
+
+      - name: Run Bandit (security linter)
+        id: bandit
+        continue-on-error: true
+        run: bandit -r Youtube_video_download/main.py -ll || echo "bandit_exit=$?" >> $GITHUB_OUTPUT
+
+      - name: Run Pytype (type checker)
+        id: pytype
+        continue-on-error: true
+        run: pytype --keep-going --disable=import-error Youtube_video_download/main.py || echo "pytype_exit=$?" >> $GITHUB_OUTPUT
+
+      - name: Check final status
+        if: always()
+        run: |
+          exit_code=0
+          for step in pylint ruff black bandit pytype; do
+            if [[ "${{ steps[step].outcome }}" == "failure" ]]; then
+              echo "$step failed"
+              exit_code=1
+            else
+              echo "$step passed"
+            fi
+          done
+          exit $exit_code
